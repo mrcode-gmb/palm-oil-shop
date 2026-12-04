@@ -42,44 +42,23 @@
                         <h3 class="text-lg font-medium leading-6 text-gray-900">Products</h3>
                         <!-- Product Row Template -->
                         <div class="product-row grid grid-cols-12 gap-4 items-center p-3 bg-gray-50 rounded-lg" data-row-id="0">
-                            <!-- Product/Assignment Select -->
+                            <!-- Product Select (Direct from Purchases for all roles) -->
                             <div class="col-span-12 md:col-span-3">
                                 <label class="block text-sm font-medium text-gray-700">Product</label>
-                                @if(auth()->user()->isAdmin())
-                                    <select name="products[0][product_id]" class="product-select mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" required>
-                                        <option value="">Select a product</option>
-                                        @foreach($products as $product)
-                                            <option value="{{ $product->id }}" data-price="{{ $product->purchase_price }}" data-stock="{{ $product->quantity }}">{{ $product->product->name }} (Stock: {{ $product->quantity }})</option>
-                                        @endforeach
-                                    </select>
-                                @else
-                                    <select name="products[0][assignment_id]" class="assignment-select mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" required>
-                                        <option value="">Select assigned product</option>
-                                        @foreach($assignments as $assignment)
-                                             @if($assignment->remaining_quantity > 0)
-                                                <option value="{{ $assignment->id }}" 
-                                                    data-product-id="{{ $assignment->purchase_id }}" 
-                                                    data-price="{{ $assignment->expected_selling_price }}" 
-                                                    data-stock="{{ $assignment->remaining_quantity }}"
-                                                    data-sale-prices="{{ json_encode($assignment->salePrices->map(function($sp) { return ['type' => $sp->customer_type, 'price' => $sp->sale_price]; })) }}">
-                                                    {{ $assignment->purchase->product->name }} (Available: {{ $assignment->remaining_quantity }})
-                                                </option>
-                                            @endif
-                                        @endforeach
-                                    </select>
-                                    <input type="hidden" name="products[0][product_id]" class="product-id-hidden">
+                                <select name="products[0][product_id]" class="product-select mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" required>
+                                    <option value="">Select a product</option>
+                                    @foreach($products as $product)
+                                        <option value="{{ $product->id }}" data-price="{{ $product->purchase_price }}" data-stock="{{ $product->quantity }}">{{ $product->product->name }} (Stock: {{ $product->quantity }})</option>
+                                    @endforeach
+                                </select>
+                                {{-- Assignments disabled: direct purchase selection used for all roles
+                                @if(!auth()->user()->isAdmin())
+                                    <select name="products[0][assignment_id]" class="assignment-select ...">...</select>
                                 @endif
+                                --}}
                             </div>
 
-                            <!-- Customer Type (for salespeople only) -->
-                            @if(auth()->user()->isSalesperson())
-                            <div class="col-span-6 md:col-span-2 customer-type-container" style="display: none;">
-                                <label class="block text-sm font-medium text-gray-700">Customer Type</label>
-                                <select name="products[0][customer_type]" class="customer-type-select mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                                    <option value="">Select Type</option>
-                                </select>
-                            </div>
-                            @endif
+                            {{-- Customer Type (disabled with assignments) --}}
 
                             <!-- Selling Price -->
                             <div class="col-span-6 md:col-span-2">

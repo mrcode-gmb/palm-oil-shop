@@ -77,6 +77,8 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('super-admin')->group(fu
     // Sales Management
     Route::get('/sales', [\App\Http\Controllers\SuperAdmin\SaleController::class, 'index'])->name('super-admin.sales.index');
     Route::get('/sales/export', [\App\Http\Controllers\SuperAdmin\SaleController::class, 'export'])->name('super-admin.sales.export');
+    Route::get('/sales/group', [\App\Http\Controllers\SuperAdmin\SaleController::class, 'showGroup'])->name('super-admin.sales.group-show');
+    Route::get('/sales/print-multiple-receipts', [SalesController::class, 'printMultipleReceipts'])->name('super-admin.sales.print-multiple-receipts');
     Route::get('/sales/{sale}', [\App\Http\Controllers\SuperAdmin\SaleController::class, 'show'])->name('super-admin.sales.show');
 
         // Business Capital Management
@@ -100,18 +102,18 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::get('/staff/{user}', [RegisteredUserController::class, 'showUser'])->name('admin.showUser');
     Route::get('/staff/{user}/edit', [RegisteredUserController::class, 'editUser'])->name('admin.editUser');
 
-    // Product Assignments Management
-    Route::resource('assignments', ProductAssignmentController::class)->names('admin.assignments');
-    Route::get('/assignments/{assignment}/complete', [ProductAssignmentController::class, 'markAsComplete'])->name('admin.assignments.complete');
+    // Product Assignments Management (disabled: sales recorded directly from purchases)
+    // Route::resource('assignments', ProductAssignmentController::class)->names('admin.assignments');
+    // Route::get('/assignments/{assignment}/complete', [ProductAssignmentController::class, 'markAsComplete'])->name('admin.assignments.complete');
     Route::patch('/staff/{user}', [RegisteredUserController::class, 'updateUser'])->name('admin.updateUser');
     Route::patch('/staff/{user}/toggle-status', [RegisteredUserController::class, 'toggleStatus'])->name('admin.toggleUserStatus');
 
-    // Product Assignment Routes (Admin only)
-    Route::get('/assignments', [ProductAssignmentController::class, 'index'])->name('admin.assignments.index');
-    Route::get('/assignments/create', [ProductAssignmentController::class, 'create'])->name('admin.assignments.create');
-    Route::post('/assignments', [ProductAssignmentController::class, 'store'])->name('admin.assignments.store');
-    Route::get('/assignments/{assignment}', [ProductAssignmentController::class, 'show'])->name('admin.assignments.show');
-    Route::patch('/assignments/{assignment}/collect-return', [ProductAssignmentController::class, 'collectReturn'])->name('admin.assignments.collectReturn');
+    // Product Assignment Routes (disabled)
+    // Route::get('/assignments', [ProductAssignmentController::class, 'index'])->name('admin.assignments.index');
+    // Route::get('/assignments/create', [ProductAssignmentController::class, 'create'])->name('admin.assignments.create');
+    // Route::post('/assignments', [ProductAssignmentController::class, 'store'])->name('admin.assignments.store');
+    // Route::get('/assignments/{assignment}', [ProductAssignmentController::class, 'show'])->name('admin.assignments.show');
+    // Route::patch('/assignments/{assignment}/collect-return', [ProductAssignmentController::class, 'collectReturn'])->name('admin.assignments.collectReturn');
     // Inventory Management (Admin only)
     Route::resource('inventory', InventoryController::class);
     Route::post('/inventory/{product}/adjust-stock', [InventoryController::class, 'adjustStock'])->name('inventory.adjust-stock');
@@ -213,6 +215,7 @@ Route::middleware(['auth', 'role:admin,salesperson'])->prefix('sales')->group(fu
     Route::get('/sales/create', [SalesController::class, 'create'])->name('sales.create');
     Route::post('/sales', [SalesController::class, 'store'])->name('sales.store');
     Route::get('/sales/success', [SalesController::class, 'success'])->name('sales.success');
+    Route::get('/sales/group', [SalesController::class, 'showGroup'])->name('sales.group-show');
     Route::get('/sales/{sale}', [SalesController::class, 'show'])->name('sales.show');
     Route::get('/sales/{sale}/edit', [SalesController::class, 'edit'])->name('sales.edit');
     Route::put('/sales/{sale}', [SalesController::class, 'update'])->name('sales.update');
@@ -227,8 +230,8 @@ Route::middleware(['auth', 'role:admin,salesperson'])->prefix('sales')->group(fu
     Route::get('/inventory', [InventoryController::class, 'index'])->name('sales.inventory');
     Route::get('/inventory/{product}', [InventoryController::class, 'show'])->name('sales.inventory.show');
 
-    // Product Assignments for Staff
-    Route::get('/my-assignments', [ProductAssignmentController::class, 'myAssignments'])->name('sales.assignments');
+    // Product Assignments for Staff (disabled)
+    // Route::get('/my-assignments', [ProductAssignmentController::class, 'myAssignments'])->name('sales.assignments');
 });
 
 // Shared Routes (All authenticated users)

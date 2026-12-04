@@ -103,8 +103,11 @@ class SalesController extends Controller
             ['export' => 'pdf']
         ));
         
+        $saleGroups = $this->groupSalesCollection($sales);
+
         return view('sales.index', compact(
             'sales',
+            'saleGroups',
             'salespeople',
             'paymentSummary',
             'totalSales',
@@ -270,17 +273,12 @@ class SalesController extends Controller
         
         $business = $this->getBusiness();
         $creditors = $business->creditors()->where("user_id", auth()->user()->id)->get();
-        // return $creditors;
-        
-        if ($user->isAdmin()) {
-            // Admin can sell from any available inventory
-            $products = Purchase::with("product")->where('quantity', '>', 0)->get();
-            $assignments = collect(); // Empty collection for admin
-        } else {
-            // Staff can only sell from their assigned products
-            $assignments = $user->activeAssignments()->with(['purchase.product', 'salePrices'])->get();
-            $products = collect(); // Empty collection for staff
-        }
+        // Product assignments disabled: both admin and salesperson sell directly from purchases.
+        $products = $this->scopeToCurrentBusiness(Purchase::class)
+            ->with('product')
+            ->where('quantity', '>', 0)
+            ->get();
+        $assignments = collect();
         
         return view('sales.create', compact('products', 'assignments', 'creditors'));
     }
@@ -293,7 +291,7 @@ class SalesController extends Controller
         $validated = $request->validate([
             'products' => 'required|array|min:1',
             'products.*.product_id' => 'required|exists:purchases,id',
-            'products.*.assignment_id' => 'nullable|exists:product_assignments,id',
+            'products.*.assignment_id' => 'nullable',
             'products.*.quantity' => 'required|numeric|min:0.01',
             'products.*.selling_price' => 'required|numeric|min:0.01',
             'customer_name' => 'nullable|string|max:255',
@@ -311,20 +309,13 @@ class SalesController extends Controller
         try {
             DB::transaction(function () use ($validated, $user, &$totalSaleAmount, &$saleIds) {
                 foreach ($validated['products'] as $productData) {
-                    $assignment = null;
-                    if ($user->isSalesperson()) {
-                        $assignment = ProductAssignment::where('id', $productData['assignment_id'])
-                            ->where('user_id', $user->id)
-                            ->where('purchase_id', $productData['product_id'])
-                            ->whereIn('status', ['assigned', 'in_progress'])
-                            ->first();
-                        if (!$assignment || $assignment->remaining_quantity < $productData['quantity']) {
-                            throw new \Exception('Invalid assignment or insufficient quantity for a product.');
-                        }
-                    }
+                    // Assignments disabled: always validate and deduct quantity directly from Purchase.
+                    $product = $this->scopeToCurrentBusiness(Purchase::class)
+                        ->whereKey($productData['product_id'])
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
-                    $product = Purchase::findOrFail($productData['product_id']);
-                    if ($user->isAdmin() && $product->quantity < $productData['quantity']) {
+                    if ($product->quantity < $productData['quantity']) {
                         throw new \Exception('Insufficient stock for a product.');
                     }
 
@@ -337,8 +328,8 @@ class SalesController extends Controller
                     $profit = $totalAmount - $totalCost;
 
                     $seller_profit_per_unit = 0;
-                    if ($assignment && isset($assignment->commission_rate)) {
-                        $seller_profit_per_unit = $assignment->commission_rate * $productData['quantity'];
+                    if ($user->isSalesperson() && isset($product->seller_profit) && $product->seller_profit > 0) {
+                        $seller_profit_per_unit = (float) $product->seller_profit * $productData['quantity'];
                     }
                     $net_profit_per_unit = $profit - $seller_profit_per_unit;
 
@@ -347,7 +338,7 @@ class SalesController extends Controller
                         'purchase_id' => $productData['product_id'],
                         'user_id' => $user->id,
                         'unique_id' => 'SALE-' . strtoupper(Str::random(8)) . '-' . now()->format('Ymd'),
-                        'assignment_id' => $productData['assignment_id'] ?? null,
+                        'assignment_id' => null,
                         'quantity' => $productData['quantity'],
                         'selling_price_per_unit' => $productData['selling_price'],
                         'cost_price_per_unit' => $product->purchase_price,
@@ -369,12 +360,8 @@ class SalesController extends Controller
                     $saleIds[] = $sale->id;
                     $totalSaleAmount += $totalAmount;
 
-                    if ($assignment) {
-                        $assignment->increment('sold_quantity', $productData['quantity']);
-                        $assignment->increment('actual_total_sales', $totalAmount);
-                    } else {
-                        $product->decrement('quantity', $productData['quantity']);
-                    }
+                    // Reduce quantity directly from the purchases table.
+                    $product->decrement('quantity', $productData['quantity']);
                 }
 
                 // Handle wallet and creditor logic outside the loop
@@ -435,6 +422,43 @@ class SalesController extends Controller
 
         $sale->load(['purchase.product', 'user']);
         return view('sales.show', compact('sale'));
+    }
+
+    public function showGroup(Request $request)
+    {
+        $ids = array_filter(explode(',', (string) $request->query('sale_ids', '')), 'is_numeric');
+        if (empty($ids)) {
+            return redirect()->route(auth()->user()->isAdmin() ? 'sales.index' : 'sales.my-sales');
+        }
+
+        $query = $this->scopeToCurrentBusiness(Sale::class)
+            ->with(['purchase.product', 'user', 'business'])
+            ->whereIn('id', $ids)
+            ->orderBy('id');
+
+        if (auth()->user()->isSalesperson()) {
+            $query->where('user_id', auth()->id());
+        }
+
+        $sales = $query->get();
+        if ($sales->isEmpty()) {
+            abort(404, 'Sales not found.');
+        }
+
+        $backRoute = auth()->user()->isAdmin() ? route('sales.index') : route('sales.my-sales');
+
+        return view('sales.group-show', compact('sales', 'backRoute'));
+    }
+
+    private function groupSalesCollection($sales)
+    {
+        return $sales->groupBy(function ($sale) {
+            return $sale->user_id
+                . '|' . $sale->business_id
+                . '|' . ($sale->payment_type ?? 'cash')
+                . '|' . ($sale->customer_name ?? '')
+                . '|' . optional($sale->created_at)->format('Y-m-d H:i:s');
+        })->values();
     }
 
     /**
@@ -589,9 +613,11 @@ public function printMultipleReceipts(Request $request)
         
         // Get paginated results with ordering
         $sales = $query->where("user_id", auth()->id())->orderBy('id', 'desc')->get();
+        $saleGroups = $this->groupSalesCollection($sales);
 
         return view('sales.my-sales', [
             'sales' => $sales,
+            'saleGroups' => $saleGroups,
             'paymentSummary' => $paymentSummary,
             'totalSales' => $totalSales,
             'totalCommition' => $totalCommition,

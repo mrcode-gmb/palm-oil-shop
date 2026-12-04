@@ -107,6 +107,7 @@
                         Rebates
                     </a>
 
+                    {{-- Product Assignments disabled: sales are recorded directly from purchases
                     <a href="{{ route('admin.assignments.index') }}"
                         class="sidebar-link flex py-3 px-5 {{ request()->routeIs('purchases.*') ? 'active' : '' }}">
                         <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -124,6 +125,7 @@
                         </svg>
                         Assign Product to Staff
                     </a>
+                    --}}
 
                     <a href="{{ route('sales.index') }}"
                         class="sidebar-link flex py-3 px-5 {{ request()->routeIs('sales.*') ? 'active' : '' }}">

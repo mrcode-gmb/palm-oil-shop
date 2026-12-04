@@ -189,30 +189,23 @@ class DashboardController extends Controller
             ->limit(10)
             ->get();
 
-        // Get user's product assignments with metrics - scoped to business
-        $assignments = $this->scopeToCurrentBusiness(ProductAssignment::class)
-            ->with(['purchase.product'])
+        // Assignments disabled: calculate stock, sold quantities, commission, and available products directly from Purchase & Sale.
+        $assignments = collect();
+        $totalStock = (float) $this->scopeToCurrentBusiness(Purchase::class)->sum('quantity');
+        $totalSoldQuantity = (float) $this->scopeToCurrentBusiness(Sale::class)
             ->where('user_id', $user->id)
-            ->whereIn('status', ['assigned', 'in_progress'])
-            ->get()
-            ->map(function ($assignment) {
-                $assignment->sold_percentage = $assignment->assigned_quantity > 0
-                    ? ($assignment->sold_quantity / $assignment->assigned_quantity) * 100
-                    : 0;
-                return $assignment;
-            });
+            ->sum('quantity');
+        $totalCommission = (float) $this->scopeToCurrentBusiness(Sale::class)
+            ->where('user_id', $user->id)
+            ->sum('seller_profit_per_unit');
+        $commission_rate = $totalCommission;
+        $totalRemainingQuantityStock = $totalStock;
 
-        $totalStock = $assignments->sum("assigned_quantity");
-        $totalSoldQuantity = $assignments->sum("sold_quantity");
-        $commission_rate = $assignments->sum("commission_rate");
-        $totalRemainingQuantityStock = $assignments->sum("remaining_quantity");
-        
-        // Available products with stockProductAssigned - scoped to business
-        $availableProducts = $this->scopeToCurrentBusiness(ProductAssignment::class)
-            ->where("user_id", auth()->id())
-            ->with(['purchase.product', 'user', 'sales'])
-            ->where('assigned_quantity', '>', 0)
-            ->orderByDesc("id")
+        // Available products directly from purchases table - scoped to business
+        $availableProducts = $this->scopeToCurrentBusiness(Purchase::class)
+            ->with('product')
+            ->where('quantity', '>', 0)
+            ->orderByDesc('id')
             ->limit(10)
             ->get();
 
@@ -226,9 +219,10 @@ class DashboardController extends Controller
             'availableProducts',
             'totalStock',
             'assignments',
-            "totalSoldQuantity",
-            "commission_rate",
-            "totalRemainingQuantityStock",
+            'totalSoldQuantity',
+            'totalCommission',
+            'commission_rate',
+            'totalRemainingQuantityStock',
         ));
     }
 

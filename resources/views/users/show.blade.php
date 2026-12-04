@@ -157,7 +157,10 @@
                                     {{ $assignment->due_date ? $assignment->due_date->format('M d, Y') : 'N/A' }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                    {{-- Disabled: assignment module commented out
                                     <a href="{{ route('admin.assignments.show', $assignment) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">View</a>
+                                    --}}
+                                    <span class="text-gray-400">—</span>
                                 </td>
                             </tr>
                             @endforeach

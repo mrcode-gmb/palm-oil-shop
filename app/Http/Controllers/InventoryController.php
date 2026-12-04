@@ -17,56 +17,31 @@ class InventoryController extends Controller
      */
     public function index(Request $request)
     {
-        $user = auth()->user();
-        
-        if ($user->isAdmin()) {
-            // Admin sees inventory from their business only
-            $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product')->where("quantity", ">", 0);
+        // Product assignments disabled: both admin and salesperson view inventory from Purchases.
+        $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product')->where('quantity', '>', 0);
 
-            // Filter by unit type
-            if ($request->filled('unit_type')) {
-                $query->whereHas('product', function ($q) use ($request) {
-                    $q->where('unit_type', $request->unit_type);
-                });
-            }
-
-            // Filter by stock level
-            if ($request->filled('stock_filter')) {
-                switch ($request->stock_filter) {
-                    case 'low':
-                        $query->where('quantity', '<', 10);
-                        break;
-                    case 'out':
-                        $query->where('quantity', '=', 0);
-                        break;
-                    case 'available':
-                        $query->where('quantity', '>', 0);
-                        break;
-                }
-            }
-
-            $products = $query->orderBy('id')->get();
-            $assignments = collect(); // Empty for admin
-            
-        } else {
-            // Staff sees their assigned products from their business
-            $query = $this->scopeToCurrentBusiness(ProductAssignment::class)
-                ->with(['purchase.product', 'user'])
-                ->where('user_id', $user->id);
-
-            // Filter by status
-            if ($request->filled('status_filter')) {
-                $query->where('status', $request->status_filter);
-            } else {
-                // Default to active assignments
-                $query->whereIn('status', ['assigned', 'in_progress']);
-            }
-
-            $assignments = $query->orderBy('created_at', 'desc')->get();
-            $products = collect(); // Empty for staff
+        if ($request->filled('unit_type')) {
+            $query->whereHas('product', function ($q) use ($request) {
+                $q->where('unit_type', $request->unit_type);
+            });
         }
 
+        if ($request->filled('stock_filter')) {
+            switch ($request->stock_filter) {
+                case 'low':
+                    $query->where('quantity', '<', 10);
+                    break;
+                case 'out':
+                    $query->where('quantity', '=', 0);
+                    break;
+                case 'available':
+                    $query->where('quantity', '>', 0);
+                    break;
+            }
+        }
 
+        $products = $query->orderBy('id')->get();
+        $assignments = collect();
 
         return view('inventory.index', compact('products', 'assignments'));
     }

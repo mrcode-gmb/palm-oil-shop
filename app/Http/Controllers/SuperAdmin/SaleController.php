@@ -40,11 +40,18 @@ class SaleController extends Controller
             $query->whereDate('created_at', '<=', $request->end_date);
         }
 
-        $sales = $query->get();
+        $sales = $query->orderByDesc('created_at')->get();
+        $saleGroups = $sales->groupBy(function ($sale) {
+            return $sale->user_id
+                . '|' . $sale->business_id
+                . '|' . ($sale->payment_type ?? 'cash')
+                . '|' . ($sale->customer_name ?? '')
+                . '|' . optional($sale->created_at)->format('Y-m-d H:i:s');
+        })->values();
         $businesses = Business::orderBy('name')->get();
         $sellers = User::orderBy('name')->get();
 
-        return view('super-admin.sales.index', compact('sales', 'businesses', 'sellers'));
+        return view('super-admin.sales.index', compact('sales', 'saleGroups', 'businesses', 'sellers'));
     }
 
     /**
@@ -76,5 +83,26 @@ class SaleController extends Controller
         $sale->load(['business', 'user', 'purchase.product', 'assignment']);
         
         return view('sales.show', compact('sale'));
+    }
+
+    public function showGroup(Request $request)
+    {
+        $ids = array_filter(explode(',', (string) $request->query('sale_ids', '')), 'is_numeric');
+        if (empty($ids)) {
+            return redirect()->route('super-admin.sales.index');
+        }
+
+        $sales = Sale::with(['business', 'user', 'purchase.product', 'assignment'])
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->get();
+
+        if ($sales->isEmpty()) {
+            abort(404, 'Sales not found.');
+        }
+
+        $backRoute = route('super-admin.sales.index');
+
+        return view('sales.group-show', compact('sales', 'backRoute'));
     }
 }

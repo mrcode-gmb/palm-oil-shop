@@ -204,27 +204,46 @@
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
-                                        @forelse($sales as $sale)
+                                        @forelse(($saleGroups ?? $sales->map(fn ($s) => collect([$s]))) as $group)
+                                            @php
+                                                $sale = $group->first();
+                                                $isGroup = $group->count() > 1;
+                                                $groupIds = $group->pluck('id')->implode(',');
+                                            @endphp
                                             <tr class="hover:bg-gray-50">
                                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                                    {{ $sale->unique_id }}
+                                                    @if ($isGroup)
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                                            Group • {{ $group->count() }} items
+                                                        </span>
+                                                    @else
+                                                        {{ $sale->unique_id }}
+                                                    @endif
                                                 </td>
                                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                                     {{ $sale->business->name ?? 'N/A' }}
                                                 </td>
-                                                <td class="px-6 py-4 whitespace-nowrap">
-                                                    <div class="text-sm font-medium text-gray-900">
-                                                        {{ $sale->purchase->product->name ?? 'N/A' }}
-                                                    </div>
-                                                    <div class="text-sm text-gray-500">
-                                                        {{ $sale->purchase->product->unit_type ?? '' }}
-                                                    </div>
+                                                <td class="px-6 py-4">
+                                                    @if ($isGroup)
+                                                        <div class="space-y-0.5 text-xs text-gray-700">
+                                                            @foreach ($group as $gItem)
+                                                                <div>• {{ $gItem->purchase->product->name ?? 'N/A' }} ({{ number_format($gItem->quantity, 1) }} x ₦{{ number_format($gItem->selling_price_per_unit, 0) }})</div>
+                                                            @endforeach
+                                                        </div>
+                                                    @else
+                                                        <div class="text-sm font-medium text-gray-900">
+                                                            {{ $sale->purchase->product->name ?? 'N/A' }}
+                                                        </div>
+                                                        <div class="text-sm text-gray-500">
+                                                            {{ $sale->purchase->product->unit_type ?? '' }}
+                                                        </div>
+                                                    @endif
                                                 </td>
                                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                    {{ number_format($sale->quantity, 1) }}
+                                                    {{ number_format($group->sum('quantity'), 1) }}
                                                 </td>
                                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                    ₦{{ number_format($sale->total_amount, 2) }}
+                                                    ₦{{ number_format($group->sum('total_amount'), 2) }}
                                                 </td>
                                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                                     {{ $sale->user->name }}
@@ -233,10 +252,17 @@
                                                     {{ $sale->created_at->format('M d, Y h:i A') }}
                                                 </td>
                                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                                    <a href="{{ route('sales.show', $sale) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">View</a>
-                                                    <a href="{{ route('sales.print-receipt', $sale) }}" target="_blank" class="text-blue-600 hover:text-blue-900">
-                                                        Receipt
-                                                    </a>
+                                                    @if ($isGroup)
+                                                        <a href="{{ route('super-admin.sales.group-show', ['sale_ids' => $groupIds]) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">View Group</a>
+                                                        <a href="{{ route('super-admin.sales.print-multiple-receipts', ['sale_ids' => $groupIds]) }}" target="_blank" class="text-blue-600 hover:text-blue-900">
+                                                            Receipt
+                                                        </a>
+                                                    @else
+                                                        <a href="{{ route('super-admin.sales.show', $sale) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">View</a>
+                                                        <a href="{{ route('super-admin.sales.print-multiple-receipts', ['sale_ids' => $sale->id]) }}" target="_blank" class="text-blue-600 hover:text-blue-900">
+                                                            Receipt
+                                                        </a>
+                                                    @endif
                                                 </td>
                                             </tr>
                                         @empty

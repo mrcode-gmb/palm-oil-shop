@@ -151,8 +151,8 @@
             @endif
         @endif
 
-        @if (auth()->user()->isAdmin())
-            <!-- Admin Products Grid -->
+        @if (true)
+            <!-- Products Grid (Admin & Salesperson) -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @forelse($products as $product)
                     <div
@@ -208,14 +208,19 @@
 
                             <!-- Actions -->
                             <div class="flex space-x-2">
-                                <a href="{{ route('inventory.show', parameters: $product) }}"
-                                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded-md text-sm font-medium transition-colors duration-200">
-                                    View Details
-                                </a>
                                 @if (auth()->user()->isAdmin())
+                                    <a href="{{ route('inventory.show', parameters: $product) }}"
+                                        class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded-md text-sm font-medium transition-colors duration-200">
+                                        View Details
+                                    </a>
                                     <a href="{{ route('inventory.edit', $product->product) }}"
                                         class="bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded-md text-sm font-medium transition-colors duration-200">
                                         Edit
+                                    </a>
+                                @elseif ($product->quantity > 0)
+                                    <a href="{{ route('sales.create') }}?product={{ $product->id }}"
+                                        class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded-md text-sm font-medium transition-colors duration-200">
+                                        Sell Product
                                     </a>
                                 @endif
                             </div>
@@ -333,10 +338,12 @@
                                         Sell Product
                                     </a>
                                 @endif
+                                {{-- Disabled: assignment module commented out
                                 <a href="{{ route('sales.assignments') }}"
                                     class="bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded-md text-sm font-medium transition-colors duration-200">
                                     View All
                                 </a>
+                                --}}
                             </div>
                         </div>
                     </div>

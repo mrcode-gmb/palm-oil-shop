@@ -55,16 +55,17 @@ Route::prefix('v1')->group(function () {
         // Purchases & Restock
         Route::get('/purchases', [PurchaseController::class, 'index']);
         Route::post('/purchases', [PurchaseController::class, 'store']);
+        Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
         Route::post('/purchases/{purchase}/restock', [PurchaseController::class, 'restock']);
         Route::put('/purchases/{purchase}', [PurchaseController::class, 'update']);
         Route::delete('/purchases/{purchase}', [PurchaseController::class, 'destroy']);
 
-        // Product Assignments & Return Collection
-        Route::get('/assignments', [AssignmentController::class, 'index']);
-        Route::get('/assignments/form-data', [AssignmentController::class, 'formData']);
-        Route::post('/assignments', [AssignmentController::class, 'store']);
-        Route::get('/assignments/{assignment}', [AssignmentController::class, 'show']);
-        Route::post('/assignments/{assignment}/collect-return', [AssignmentController::class, 'collectReturn']);
+        // Product Assignments & Return Collection (disabled: sales recorded directly from purchases)
+        // Route::get('/assignments', [AssignmentController::class, 'index']);
+        // Route::get('/assignments/form-data', [AssignmentController::class, 'formData']);
+        // Route::post('/assignments', [AssignmentController::class, 'store']);
+        // Route::get('/assignments/{assignment}', [AssignmentController::class, 'show']);
+        // Route::post('/assignments/{assignment}/collect-return', [AssignmentController::class, 'collectReturn']);
 
         // Sales & POS
         Route::get('/sales', [SalesController::class, 'index']);

@@ -159,29 +159,49 @@
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
-                                @forelse($sales as $sale)
+                                @forelse(($saleGroups ?? $sales->map(fn ($s) => collect([$s]))) as $group)
+                                    @php
+                                        $sale = $group->first();
+                                        $isGroup = $group->count() > 1;
+                                        $groupIds = $group->pluck('id')->implode(',');
+                                    @endphp
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <input type="checkbox" name="sale_ids[]" value="{{ $sale->id }}"
+                                            <input type="checkbox" name="sale_ids[]" value="{{ $groupIds }}"
                                                 class="sale-checkbox rounded text-blue-600 focus:ring-blue-500">
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                             {{ $sale->sale_date->format('M d, Y') }}
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <div class="text-sm font-medium text-gray-900">
-                                                {{ $sale->purchase->product->name }}</div>
-                                            <div class="text-sm text-gray-500">
-                                                {{ ucfirst($sale->unique_id) }}</div>
+                                        <td class="px-6 py-4">
+                                            @if ($isGroup)
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mb-1">
+                                                    Group Sale • {{ $group->count() }} items
+                                                </span>
+                                                <div class="space-y-0.5 text-xs text-gray-700">
+                                                    @foreach ($group as $gItem)
+                                                        <div>• {{ $gItem->purchase->product->name ?? 'N/A' }} ({{ number_format($gItem->quantity, 1) }} x ₦{{ number_format($gItem->selling_price_per_unit, 0) }})</div>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <div class="text-sm font-medium text-gray-900">
+                                                    {{ $sale->purchase->product->name }}</div>
+                                                <div class="text-sm text-gray-500">
+                                                    {{ ucfirst($sale->unique_id) }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                            {{ number_format($sale->quantity, 1) }}
+                                            {{ number_format($group->sum('quantity'), 1) }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                            ₦{{ number_format($sale->selling_price_per_unit, 2) }}
+                                            @if ($isGroup)
+                                                <span class="text-gray-400">Mixed</span>
+                                            @else
+                                                ₦{{ number_format($sale->selling_price_per_unit, 2) }}
+                                            @endif
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-green-600">
-                                            ₦{{ number_format($sale->total_amount, 2) }}
+                                            ₦{{ number_format($group->sum('total_amount'), 2) }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <span
@@ -194,40 +214,14 @@
                                                 @case('credit') bg-red-100 text-red-800 @break
                                                 @default bg-gray-100 text-gray-800
                                             @endswitch">
-                                                @if (($sale->payment_type ?? 'cash') === 'bank_transfer')
-                                                    <svg class="-ml-0.5 mr-1.5 h-2 w-2 text-blue-800"
-                                                        fill="currentColor" viewBox="0 0 8 8">
-                                                        <circle cx="4" cy="4" r="3" />
-                                                    </svg>
-                                                @elseif(($sale->payment_type ?? 'cash') === 'pos')
-                                                    <svg class="-ml-0.5 mr-1.5 h-2 w-2 text-purple-800"
-                                                        fill="currentColor" viewBox="0 0 8 8">
-                                                        <circle cx="4" cy="4" r="3" />
-                                                    </svg>
-                                                @elseif(($sale->payment_type ?? 'cash') === 'mobile_money')
-                                                    <svg class="-ml-0.5 mr-1.5 h-2 w-2 text-yellow-800"
-                                                        fill="currentColor" viewBox="0 0 8 8">
-                                                        <circle cx="4" cy="4" r="3" />
-                                                    </svg>
-                                                @elseif(($sale->payment_type ?? 'cash') === 'credit')
-                                                    <svg class="-ml-0.5 mr-1.5 h-2 w-2 text-red-800"
-                                                        fill="currentColor" viewBox="0 0 8 8">
-                                                        <circle cx="4" cy="4" r="3" />
-                                                    </svg>
-                                                @else
-                                                    <svg class="-ml-0.5 mr-1.5 h-2 w-2 text-green-800"
-                                                        fill="currentColor" viewBox="0 0 8 8">
-                                                        <circle cx="4" cy="4" r="3" />
-                                                    </svg>
-                                                @endif
                                                 {{ $paymentTypes[$sale->payment_type ?? 'cash'] ?? ucfirst(str_replace('_', ' ', $sale->payment_type ?? 'cash')) }}
                                             </span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">
-                                            ₦{{ number_format($sale->seller_profit_per_unit, 2) }}
+                                            ₦{{ number_format($group->sum('seller_profit_per_unit'), 2) }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">
-                                            ₦{{ number_format($sale->profit - $sale->seller_profit_per_unit, 2) }}
+                                            ₦{{ number_format($group->sum('profit') - $group->sum('seller_profit_per_unit'), 2) }}
                                         </td>
 
                                         @if (auth()->user()->isAdmin())
@@ -240,19 +234,27 @@
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                             <div class="flex space-x-2">
-                                                <a href="{{ route('salesperson.show', $sale) }}"
-                                                    class="text-blue-600 hover:text-blue-900">View</a>
-                                                @if (auth()->user()->isAdmin())
-                                                    <a href="{{ route('sales.edit', $sale) }}"
-                                                        class="text-indigo-600 hover:text-indigo-900">Edit</a>
-                                                    <form method="POST" action="{{ route('sales.destroy', $sale) }}"
-                                                        class="inline"
-                                                        onsubmit="return confirm('Are you sure you want to delete this sale?')">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit"
-                                                            class="text-red-600 hover:text-red-900">Delete</button>
-                                                    </form>
+                                                @if ($isGroup)
+                                                    <a href="{{ route('sales.group-show', ['sale_ids' => $groupIds]) }}"
+                                                        class="text-blue-600 hover:text-blue-900">View Group</a>
+                                                    <a href="{{ route('sales.print-multiple-receipts', ['sale_ids' => $groupIds]) }}"
+                                                        target="_blank"
+                                                        class="text-purple-600 hover:text-purple-900">Print</a>
+                                                @else
+                                                    <a href="{{ route('salesperson.show', $sale) }}"
+                                                        class="text-blue-600 hover:text-blue-900">View</a>
+                                                    @if (auth()->user()->isAdmin())
+                                                        <a href="{{ route('sales.edit', $sale) }}"
+                                                            class="text-indigo-600 hover:text-indigo-900">Edit</a>
+                                                        <form method="POST" action="{{ route('sales.destroy', $sale) }}"
+                                                            class="inline"
+                                                            onsubmit="return confirm('Are you sure you want to delete this sale?')">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit"
+                                                                class="text-red-600 hover:text-red-900">Delete</button>
+                                                        </form>
+                                                    @endif
                                                 @endif
                                             </div>
                                         </td>

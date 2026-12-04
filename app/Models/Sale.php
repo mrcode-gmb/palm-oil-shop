@@ -29,6 +29,7 @@ class Sale extends BaseModel
         'sale_date',
         'notes',
         'unique_id',
+        'client_request_key',
         'business_id',
         'creditor_id',
         'amount_paid',

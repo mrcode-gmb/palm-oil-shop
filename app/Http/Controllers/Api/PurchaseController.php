@@ -77,6 +77,59 @@ class PurchaseController extends Controller
         ]);
     }
 
+    public function show(PurchaseHistory $purchase): JsonResponse
+    {
+        if (! auth()->user()->isAdmin()) {
+            return response()->json(['message' => 'Only admins can view purchase details.'], 403);
+        }
+
+        $this->ensureBusinessOwnership($purchase);
+        $purchase->load(['product', 'user']);
+
+        $matchingBatch = $this->getMatchingPurchase($purchase);
+        $supplierPurchases = $this->scopeToCurrentBusiness(PurchaseHistory::class)
+            ->with('product')
+            ->where('supplier_name', $purchase->supplier_name)
+            ->where('id', '!=', $purchase->id)
+            ->orderByDesc('purchase_date')
+            ->limit(5)
+            ->get()
+            ->map(fn ($sp) => [
+                'id' => $sp->id,
+                'product_id' => $sp->product_id,
+                'product_name' => $sp->product?->name ?? 'N/A',
+                'supplier_name' => $sp->supplier_name,
+                'quantity' => (float) $sp->quantity,
+                'purchase_price' => (float) $sp->purchase_price,
+                'total_cost' => (float) $sp->total_cost,
+                'purchase_date' => optional($sp->purchase_date)->format('Y-m-d'),
+            ])->values();
+
+        return response()->json([
+            'purchase' => [
+                'id' => $purchase->id,
+                'product_id' => $purchase->product_id,
+                'product_name' => $purchase->product?->name ?? 'N/A',
+                'unit_type' => $purchase->product?->unit_type ?? '',
+                'current_stock' => (float) ($purchase->product?->current_stock ?? 0),
+                'selling_price' => (float) ($purchase->product?->selling_price ?? 0),
+                'supplier_name' => $purchase->supplier_name,
+                'supplier_phone' => $purchase->supplier_phone,
+                'quantity' => (float) $purchase->quantity,
+                'purchase_price' => (float) $purchase->purchase_price,
+                'total_cost' => (float) $purchase->total_cost,
+                'seller_profit' => (float) ($purchase->seller_profit ?? 0),
+                'purchase_date' => optional($purchase->purchase_date)->format('Y-m-d'),
+                'notes' => $purchase->notes,
+                'user_name' => $purchase->user?->name ?? 'N/A',
+                'created_at' => optional($purchase->created_at)->format('M d, Y g:i A'),
+                'updated_at' => optional($purchase->updated_at)->format('M d, Y g:i A'),
+                'matching_batch_id' => $matchingBatch?->id,
+            ],
+            'supplier_purchases' => $supplierPurchases,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         if (! auth()->user()->isAdmin()) {

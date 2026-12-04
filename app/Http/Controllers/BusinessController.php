@@ -86,7 +86,7 @@ class BusinessController extends Controller
      */
     public function show(Business $business)
     {
-        $business->load(['users', 'products', 'sales', 'purchases', 'productAssignments.collectionHistories', 'expenses', 'wallet', 'businessCapital']);
+        $business->load(['users', 'products', 'sales', 'purchases', 'expenses', 'wallet', 'businessCapital']);
 
         // Ensure wallet exists
         if (!$business->wallet) {
@@ -114,7 +114,8 @@ class BusinessController extends Controller
         // Calculate total payments received from creditors
         $creditorPayments = $business->creditorTransactions()->where('type', 'credit')->sum('amount');
 
-        $total_commission = $business->productAssignments()->sum('commission_amount');
+        // Assignments disabled: calculate total commission directly from sales table.
+        $total_commission = (float) $business->sales()->sum('seller_profit_per_unit');
 
         // Calculate the actual total sales
         $totalSales = $nonCreditSales + $creditorPayments;
@@ -152,29 +153,16 @@ class BusinessController extends Controller
         $expenses = $business->expenses()->with('user')->latest()->paginate(10, ['*'], 'expenses');
         $creditorTransactions = $business->creditorTransactions()->with('creditor')->latest()->paginate(10, ['*'], 'creditor_transactions');
 
-        // Calculate cost of remaining products in assignments (unsold inventory with staff)
-        // Use the model's remaining_quantity attribute which correctly calculates: assigned - sold - collected
-        $productAssignmentCost = $business->productAssignments->sum(function ($assignment) {
-            return $assignment->remaining_quantity * $assignment->purchase->purchase_price;
-        });
-        // return $productAssignmentCost;
-        // return $business->productAssignments;
-        // return $business->productAssignments->map(function($assignment){
-        //     $assignment->returned_quantity = $assignment->collectionHistories->sum("collected_quantity");
-        //     return $assignment->save();
-        // });
-        // return $productAssignmentCost;
-        $productAssignmentQuantity = $business->productAssignments->sum(function ($assignment) {
-            return $assignment->remaining_quantity;
-        });
+        // Assignments disabled: inventory cost and quantity come solely from purchases table.
+        $productAssignmentCost = 0;
+        $productAssignmentQuantity = 0;
 
-        // - $assignment->collectionHistories->sum("collected_quantity")
-        // purchases.quantity shows actual warehouse stock (reduced when products are assigned/sold)
+        // purchases.quantity shows actual warehouse stock (reduced directly when products are sold)
         $warehouseInventoryCost = $business->purchases->sum(function ($purchases) {
             return $purchases->quantity * $purchases->purchase_price;
         });
 
-        $totalInventoryCost = $warehouseInventoryCost + $productAssignmentCost;
+        $totalInventoryCost = $warehouseInventoryCost;
 
         // Calculate net profit with detailed breakdown
         $totalSalesProfit = $stats['total_profit'];
@@ -200,10 +188,10 @@ class BusinessController extends Controller
 
         // Detailed diagnostic data for checking database inconsistencies
         $diagnostics = [
-            // Product Assignments Check
-            'total_assignments' => $business->productAssignments->count(),
-            'assignments_with_commission' => $business->productAssignments->where('commission_amount', '>', 0)->count(),
-            'total_commission_from_db' => $business->productAssignments->sum('commission_amount'),
+            // Product Assignments Check (disabled)
+            'total_assignments' => 0,
+            'assignments_with_commission' => 0,
+            'total_commission_from_db' => $total_commission,
             'commission_used_in_calc' => $total_commission,
 
             // Purchases Check
@@ -272,9 +260,7 @@ class BusinessController extends Controller
 
         $expenses = $business->expenses->sum("amount");
 
-        $productAssignment = $business->productAssignments->where("status", "!=", "completed")->sum(function ($assignment) {
-            return $assignment->remaining_quantity * ($assignment->purchase->purchase_price ?? 0);
-        });
+        $productAssignment = 0;
 
         $totalCreditorBalance =  $business->creditors->sum("balance");
 

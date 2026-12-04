@@ -315,6 +315,7 @@
                 <p class="text-xs text-gray-500 mt-1">{{ $stats['current_stock_quantity'] ?? 0 }} items in stock</p>
             </div>
 
+            {{-- Disabled: assignment module removed from calculations
             <!-- Product Assignment Cost -->
             <div class="bg-gray-50 p-4 rounded-lg border border-gray-100">
                 <div class="flex items-center justify-between">
@@ -330,6 +331,7 @@
                 </div>
                 <p class="text-xs text-gray-500 mt-1">{{ $productAssignmentQuantity ?? 0 }} items with staff</p>
             </div>
+            --}}
 
             <!-- Total Purchases -->
             <div class="bg-gray-50 p-4 rounded-lg border border-gray-100">

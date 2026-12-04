@@ -22,7 +22,8 @@ class SuperAdminController extends Controller
         // Overall statistics across all businesses
         // return $totalCreditorPayments;
         $total_expenses = \App\Models\Expenses::sum('amount');
-        $total_commission = \App\Models\ProductAssignment::sum('commission_amount');
+        // Assignments disabled: calculate total commission directly from sales table.
+        $total_commission = (float) Sale::sum('seller_profit_per_unit');
         $total_profit = Sale::sum('profit');
         $net_profit = $total_profit - $total_expenses - $total_commission;
         $total_business_capital = \App\Models\BusinessCapital::sum('balance');

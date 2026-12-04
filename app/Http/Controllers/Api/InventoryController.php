@@ -20,52 +20,53 @@ class InventoryController extends Controller
     {
         $user = auth()->user();
 
+        // Assignments disabled: both admin and salesperson view stock directly from Purchases.
+        $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product');
+
+        if ($request->filled('stock_filter')) {
+            switch ($request->input('stock_filter')) {
+                case 'low':
+                    $query->where('quantity', '<', 10)->where('quantity', '>', 0);
+                    break;
+                case 'out':
+                    $query->where('quantity', '=', 0);
+                    break;
+                case 'available':
+                    $query->where('quantity', '>', 0);
+                    break;
+            }
+        } else {
+            $query->where('quantity', '>', 0);
+        }
+
+        if ($request->filled('unit_type')) {
+            $unitType = $request->input('unit_type');
+            $query->whereHas('product', fn ($q) => $q->where('unit_type', $unitType));
+        }
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('supplier_name', 'like', "%{$search}%")
+                    ->orWhereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        $batches = $query->orderBy('id')->get()->map(fn ($p) => [
+            'id' => $p->id,
+            'product_id' => $p->product_id,
+            'product_name' => $p->product?->name ?? 'N/A',
+            'unit_type' => $p->product?->unit_type ?? '',
+            'supplier_name' => $p->supplier_name,
+            'quantity' => (float) $p->quantity,
+            'purchase_price' => (float) $p->purchase_price,
+            'total_cost' => (float) $p->total_cost,
+            'purchase_date' => optional($p->purchase_date)->format('Y-m-d'),
+            'low_stock_threshold' => (float) ($p->product?->low_stock ?? 10),
+            'is_low_stock' => (float) $p->quantity > 0 && (float) $p->quantity < 10,
+        ])->values();
+
         if ($user->isAdmin()) {
-            $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product');
-
-            if ($request->filled('stock_filter')) {
-                switch ($request->input('stock_filter')) {
-                    case 'low':
-                        $query->where('quantity', '<', 10)->where('quantity', '>', 0);
-                        break;
-                    case 'out':
-                        $query->where('quantity', '=', 0);
-                        break;
-                    case 'available':
-                        $query->where('quantity', '>', 0);
-                        break;
-                }
-            } else {
-                $query->where('quantity', '>', 0);
-            }
-
-            if ($request->filled('unit_type')) {
-                $unitType = $request->input('unit_type');
-                $query->whereHas('product', fn ($q) => $q->where('unit_type', $unitType));
-            }
-
-            if ($request->filled('search')) {
-                $search = trim((string) $request->input('search'));
-                $query->where(function ($q) use ($search) {
-                    $q->where('supplier_name', 'like', "%{$search}%")
-                        ->orWhereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$search}%"));
-                });
-            }
-
-            $batches = $query->orderBy('id')->get()->map(fn ($p) => [
-                'id' => $p->id,
-                'product_id' => $p->product_id,
-                'product_name' => $p->product?->name ?? 'N/A',
-                'unit_type' => $p->product?->unit_type ?? '',
-                'supplier_name' => $p->supplier_name,
-                'quantity' => (float) $p->quantity,
-                'purchase_price' => (float) $p->purchase_price,
-                'total_cost' => (float) $p->total_cost,
-                'purchase_date' => optional($p->purchase_date)->format('Y-m-d'),
-                'low_stock_threshold' => (float) ($p->product?->low_stock ?? 10),
-                'is_low_stock' => (float) $p->quantity > 0 && (float) $p->quantity < 10,
-            ])->values();
-
             $catalog = $this->scopeToCurrentBusiness(Product::class)
                 ->orderBy('name')
                 ->get()
@@ -85,76 +86,15 @@ class InventoryController extends Controller
             ]);
         }
 
-        // Salesperson views assigned inventory
-        $query = $this->scopeToCurrentBusiness(ProductAssignment::class)
-            ->with(['purchase.product', 'salePrices', 'collectionHistories'])
-            ->where('user_id', $user->id);
-
-        if ($request->filled('status_filter') && $request->input('status_filter') !== 'all') {
-            $query->where('status', $request->input('status_filter'));
-        } else {
-            $query->whereIn('status', ['assigned', 'in_progress']);
-        }
-
-        $assignments = $query->orderByDesc('created_at')->get()->map(fn ($a) => [
-            'id' => $a->id,
-            'purchase_id' => $a->purchase_id,
-            'product_name' => $a->purchase?->product?->name ?? 'N/A',
-            'unit_type' => $a->purchase?->product?->unit_type ?? '',
-            'assigned_quantity' => (float) $a->assigned_quantity,
-            'sold_quantity' => (float) $a->sold_quantity,
-            'collected_quantity' => (float) $a->total_collected_quantity,
-            'remaining_quantity' => (float) $a->remaining_quantity,
-            'expected_selling_price' => (float) $a->expected_selling_price,
-            'commission_rate' => (float) ($a->commission_rate ?? 0),
-            'status' => $a->status,
-            'assigned_date' => optional($a->assigned_date)->format('Y-m-d'),
-            'due_date' => optional($a->due_date)->format('Y-m-d'),
-            'sale_prices' => $a->salePrices->map(fn ($sp) => [
-                'customer_type' => $sp->customer_type,
-                'sale_price' => (float) $sp->sale_price,
-            ])->values(),
-        ])->values();
-
         return response()->json([
             'role' => 'salesperson',
-            'assignments' => $assignments,
+            'batches' => $batches,
+            'assignments' => [],
         ]);
     }
 
     public function show(int $id): JsonResponse
     {
-        $user = auth()->user();
-
-        if (! $user->isAdmin()) {
-            $assignment = $this->scopeToCurrentBusiness(ProductAssignment::class)
-                ->with(['purchase.product', 'salePrices', 'collectionHistories'])
-                ->where('user_id', $user->id)
-                ->findOrFail($id);
-
-            return response()->json([
-                'role' => 'salesperson',
-                'assignment' => [
-                    'id' => $assignment->id,
-                    'purchase_id' => $assignment->purchase_id,
-                    'product_name' => $assignment->purchase?->product?->name ?? 'N/A',
-                    'unit_type' => $assignment->purchase?->product?->unit_type ?? '',
-                    'assigned_quantity' => (float) $assignment->assigned_quantity,
-                    'sold_quantity' => (float) $assignment->sold_quantity,
-                    'collected_quantity' => (float) $assignment->total_collected_quantity,
-                    'remaining_quantity' => (float) $assignment->remaining_quantity,
-                    'expected_selling_price' => (float) $assignment->expected_selling_price,
-                    'commission_rate' => (float) ($assignment->commission_rate ?? 0),
-                    'status' => $assignment->status,
-                    'notes' => $assignment->notes,
-                    'sale_prices' => $assignment->salePrices->map(fn ($sp) => [
-                        'customer_type' => $sp->customer_type,
-                        'sale_price' => (float) $sp->sale_price,
-                    ])->values(),
-                ],
-            ]);
-        }
-
         $purchase = $this->scopeToCurrentBusiness(Purchase::class)
             ->with(['product', 'sales.user', 'user'])
             ->findOrFail($id);

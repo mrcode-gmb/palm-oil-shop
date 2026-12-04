@@ -223,59 +223,47 @@ class DashboardController extends Controller
                 'payment_type' => $sale->payment_type,
             ]);
 
-        $assignmentsCollection = $this->scopeToCurrentBusiness(ProductAssignment::class)
-            ->with(['purchase.product', 'collectionHistories'])
+        // Assignments disabled: compute stock, sold quantity, commission, and available products directly from Purchase & Sale.
+        $availableStock = (float) $this->scopeToCurrentBusiness(Purchase::class)->sum('quantity');
+        $totalSoldQuantity = (float) $this->scopeToCurrentBusiness(Sale::class)
             ->where('user_id', $user->id)
-            ->whereIn('status', ['assigned', 'in_progress'])
-            ->get();
-
-        $assignments = $assignmentsCollection->map(function ($assignment) {
-            $assigned = (float) $assignment->assigned_quantity;
-            $sold = (float) $assignment->sold_quantity;
-            $remaining = (float) $assignment->remaining_quantity;
-            $soldPercentage = $assigned > 0 ? ($sold / $assigned) * 100 : 0;
-
-            return [
-                'id' => $assignment->id,
-                'product_name' => $assignment->purchase?->product?->name ?? 'N/A',
-                'expected_selling_price' => (float) $assignment->expected_selling_price,
-                'assigned_quantity' => $assigned,
-                'sold_quantity' => $sold,
-                'remaining_quantity' => $remaining,
-                'sold_percentage' => round($soldPercentage, 1),
-                'status' => $assignment->status,
-                'due_date' => optional($assignment->due_date)->format('Y-m-d'),
-            ];
-        })->values();
-
-        $availableProducts = $this->scopeToCurrentBusiness(ProductAssignment::class)
+            ->sum('quantity');
+        $totalCommission = (float) $this->scopeToCurrentBusiness(Sale::class)
             ->where('user_id', $user->id)
-            ->with(['purchase.product', 'collectionHistories'])
-            ->where('assigned_quantity', '>', 0)
+            ->sum('seller_profit_per_unit');
+
+        $availableProducts = $this->scopeToCurrentBusiness(Purchase::class)
+            ->with('product')
+            ->where('quantity', '>', 0)
             ->orderByDesc('id')
             ->limit(10)
             ->get()
-            ->map(fn ($assignment) => [
-                'assignment_id' => $assignment->id,
-                'product_name' => $assignment->purchase?->product?->name ?? 'N/A',
-                'unit_type' => $assignment->purchase?->product?->unit_type ?? '',
-                'purchase_price' => (float) ($assignment->purchase?->purchase_price ?? 0),
-                'expected_selling_price' => (float) $assignment->expected_selling_price,
-                'remaining_quantity' => (float) $assignment->remaining_quantity,
-            ]);
+            ->map(fn ($purchase) => [
+                'purchase_id' => $purchase->id,
+                'assignment_id' => null,
+                'product_name' => $purchase->product?->name ?? 'N/A',
+                'unit_type' => $purchase->product?->unit_type ?? '',
+                'purchase_price' => (float) $purchase->purchase_price,
+                'expected_selling_price' => (float) $purchase->purchase_price,
+                'seller_profit' => (float) ($purchase->seller_profit ?? 0),
+                'remaining_quantity' => (float) $purchase->quantity,
+            ])
+            ->values();
 
         return [
             'role' => 'salesperson',
             'stats' => [
-                'total_assigned_quantity' => (float) $assignmentsCollection->sum('assigned_quantity'),
-                'total_sold_quantity' => (float) $assignmentsCollection->sum('sold_quantity'),
-                'total_remaining_quantity' => (float) $assignmentsCollection->sum('remaining_quantity'),
+                'available_stock' => $availableStock,
+                'total_assigned_quantity' => 0.0,
+                'total_sold_quantity' => $totalSoldQuantity,
+                'total_remaining_quantity' => $availableStock,
                 'today_sales' => $todaySales,
                 'total_credit_sales' => $totalCreditSales,
                 'monthly_sales' => $monthlySales,
-                'commission_rate' => (float) $assignmentsCollection->sum('commission_rate'),
+                'total_commission' => $totalCommission,
+                'commission_rate' => $totalCommission,
             ],
-            'assignments' => $assignments,
+            'assignments' => [],
             'available_products' => $availableProducts,
             'recent_sales' => $recentSales,
         ];

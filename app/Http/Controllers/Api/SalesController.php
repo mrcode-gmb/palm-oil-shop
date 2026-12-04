@@ -89,52 +89,27 @@ class SalesController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'phone', 'balance']);
 
-        if ($user->isAdmin()) {
-            $batches = $this->scopeToCurrentBusiness(Purchase::class)
-                ->with('product')
-                ->where('quantity', '>', 0)
-                ->orderBy('id')
-                ->get()
-                ->map(fn ($p) => [
-                    'purchase_id' => $p->id,
-                    'assignment_id' => null,
-                    'product_name' => $p->product?->name ?? 'N/A',
-                    'supplier_name' => $p->supplier_name,
-                    'available_quantity' => (float) $p->quantity,
-                    'min_price' => (float) $p->purchase_price,
-                    'suggested_price' => (float) $p->purchase_price,
-                    'sale_prices' => [],
-                ])->values();
-
-            return response()->json([
-                'role' => 'admin',
-                'items' => $batches,
-                'creditors' => $creditors,
-            ]);
-        }
-
-        $assignments = $user->activeAssignments()
-            ->with(['purchase.product', 'salePrices', 'collectionHistories'])
+        // Assignments disabled: both admin and salesperson sell directly from Purchases table.
+        $batches = $this->scopeToCurrentBusiness(Purchase::class)
+            ->with('product')
+            ->where('quantity', '>', 0)
+            ->orderBy('id')
             ->get()
-            ->filter(fn ($a) => (float) $a->remaining_quantity > 0)
-            ->values()
-            ->map(fn ($a) => [
-                'purchase_id' => $a->purchase_id,
-                'assignment_id' => $a->id,
-                'product_name' => $a->purchase?->product?->name ?? 'N/A',
-                'supplier_name' => $a->purchase?->supplier_name ?? '',
-                'available_quantity' => (float) $a->remaining_quantity,
-                'min_price' => (float) ($a->purchase?->purchase_price ?? 0),
-                'suggested_price' => (float) $a->expected_selling_price,
-                'sale_prices' => $a->salePrices->map(fn ($sp) => [
-                    'customer_type' => $sp->customer_type,
-                    'sale_price' => (float) $sp->sale_price,
-                ])->values(),
-            ]);
+            ->map(fn ($p) => [
+                'purchase_id' => $p->id,
+                'assignment_id' => null,
+                'product_name' => $p->product?->name ?? 'N/A',
+                'supplier_name' => $p->supplier_name,
+                'available_quantity' => (float) $p->quantity,
+                'min_price' => (float) $p->purchase_price,
+                'suggested_price' => (float) $p->purchase_price,
+                'seller_profit' => (float) ($p->seller_profit ?? 0),
+                'sale_prices' => [],
+            ])->values();
 
         return response()->json([
-            'role' => 'salesperson',
-            'items' => $assignments,
+            'role' => $user->role,
+            'items' => $batches,
             'creditors' => $creditors,
         ]);
     }
@@ -148,7 +123,7 @@ class SalesController extends Controller
                 'required',
                 Rule::exists('purchases', 'id')->where(fn ($q) => $q->where('business_id', $businessId)),
             ],
-            'products.*.assignment_id' => ['nullable', 'exists:product_assignments,id'],
+            'products.*.assignment_id' => ['nullable'],
             'products.*.quantity' => ['required', 'numeric', 'min:0.01'],
             'products.*.selling_price' => ['required', 'numeric', 'min:0.01'],
             'customer_name' => ['nullable', 'string', 'max:255'],
@@ -161,38 +136,44 @@ class SalesController extends Controller
             ],
             'amount_paid' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
+            'client_request_key' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = auth()->user();
-        $createdSales = [];
+        $clientRequestKey = isset($validated['client_request_key'])
+            ? trim((string) $validated['client_request_key'])
+            : null;
+        if ($clientRequestKey === '') {
+            $clientRequestKey = null;
+        }
 
-        DB::transaction(function () use ($validated, $user, $businessId, &$createdSales) {
+        $createdSales = [];
+        $alreadySynced = false;
+
+        DB::transaction(function () use ($validated, $user, $businessId, $clientRequestKey, &$createdSales, &$alreadySynced) {
+            if ($clientRequestKey !== null) {
+                $existing = Sale::where('business_id', $businessId)
+                    ->where('client_request_key', $clientRequestKey)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($existing->isNotEmpty()) {
+                    $createdSales = $existing->all();
+                    $alreadySynced = true;
+                    return;
+                }
+            }
+
             $totalSaleAmount = 0.0;
 
             foreach ($validated['products'] as $productData) {
-                $assignment = null;
-                if ($user->isSalesperson()) {
-                    $assignment = ProductAssignment::where('id', $productData['assignment_id'] ?? 0)
-                        ->where('business_id', $businessId)
-                        ->where('user_id', $user->id)
-                        ->where('purchase_id', $productData['product_id'])
-                        ->whereIn('status', ['assigned', 'in_progress'])
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (! $assignment || (float) $assignment->remaining_quantity < (float) $productData['quantity']) {
-                        throw ValidationException::withMessages([
-                            'products' => 'Invalid assignment or insufficient assigned stock for a product.',
-                        ]);
-                    }
-                }
-
+                // Assignments disabled: always validate and deduct quantity directly from Purchase.
                 $product = $this->scopeToCurrentBusiness(Purchase::class)
                     ->whereKey($productData['product_id'])
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($user->isAdmin() && (float) $product->quantity < (float) $productData['quantity']) {
+                if ((float) $product->quantity < (float) $productData['quantity']) {
                     throw ValidationException::withMessages([
                         'products' => 'Insufficient stock for ' . ($product->product?->name ?? 'product') . '.',
                     ]);
@@ -211,8 +192,8 @@ class SalesController extends Controller
                 $profit = $totalAmount - $totalCost;
 
                 $sellerProfit = 0.0;
-                if ($assignment && isset($assignment->commission_rate)) {
-                    $sellerProfit = (float) $assignment->commission_rate * $qty;
+                if ($user->isSalesperson() && isset($product->seller_profit) && (float) $product->seller_profit > 0) {
+                    $sellerProfit = (float) $product->seller_profit * $qty;
                 }
                 $netProfit = $profit - $sellerProfit;
 
@@ -221,7 +202,8 @@ class SalesController extends Controller
                     'purchase_id' => $product->id,
                     'user_id' => $user->id,
                     'unique_id' => 'SALE-' . strtoupper(Str::random(8)) . '-' . now()->format('Ymd'),
-                    'assignment_id' => $assignment?->id,
+                    'client_request_key' => $clientRequestKey,
+                    'assignment_id' => null,
                     'quantity' => $qty,
                     'selling_price_per_unit' => $sellingPrice,
                     'cost_price_per_unit' => $product->purchase_price,
@@ -243,12 +225,8 @@ class SalesController extends Controller
                 $createdSales[] = $sale;
                 $totalSaleAmount += $totalAmount;
 
-                if ($assignment) {
-                    $assignment->increment('sold_quantity', $qty);
-                    $assignment->increment('actual_total_sales', $totalAmount);
-                } else {
-                    $product->decrement('quantity', $qty);
-                }
+                // Reduce quantity directly from the purchases table.
+                $product->decrement('quantity', $qty);
             }
 
             $wallet = $this->lockBusinessWallet($businessId);
@@ -290,9 +268,12 @@ class SalesController extends Controller
         })->values();
 
         return response()->json([
-            'message' => 'Sale recorded successfully.',
+            'message' => $alreadySynced
+                ? 'Sale already recorded on server.'
+                : 'Sale recorded successfully.',
+            'already_synced' => $alreadySynced,
             'sales' => $formatted,
-        ], 201);
+        ], $alreadySynced ? 200 : 201);
     }
 
     public function show(Sale $sale): JsonResponse
@@ -459,6 +440,9 @@ class SalesController extends Controller
             'purchase_id' => $s->purchase_id,
             'assignment_id' => $s->assignment_id,
             'product_name' => $s->purchase?->product?->name ?? 'N/A',
+            'unit_type' => $s->purchase?->product?->unit_type ?? '',
+            'current_stock' => (float) ($s->purchase?->quantity ?? 0),
+            'purchase_price' => (float) ($s->purchase?->purchase_price ?? 0),
             'seller_name' => $s->user?->name ?? 'N/A',
             'quantity' => (float) $s->quantity,
             'selling_price_per_unit' => (float) $s->selling_price_per_unit,
@@ -473,6 +457,10 @@ class SalesController extends Controller
             'amount_paid' => (float) ($s->amount_paid ?? 0),
             'sale_status' => $s->sale_status,
             'sale_date' => optional($s->sale_date)->format('Y-m-d'),
+            'sale_time' => optional($s->created_at)->format('g:i A'),
+            'created_at' => optional($s->created_at)->format('Y-m-d H:i:s'),
+            'updated_at' => optional($s->updated_at)->format('M d, Y g:i A'),
+            'group_key' => $s->user_id . '|' . $s->payment_type . '|' . ($s->customer_name ?? '') . '|' . optional($s->created_at)->format('Y-m-d H:i:s'),
             'notes' => $s->notes,
         ];
     }
