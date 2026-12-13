@@ -14,6 +14,7 @@ class CreditorTransaction extends BaseModel
         'amount',
         'description',
         'running_balance',
+        'client_request_key',
     ];
 
     public function creditor()

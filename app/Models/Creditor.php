@@ -16,6 +16,7 @@ class Creditor extends BaseModel
         'phone',
         'address',
         'balance',
+        'client_request_key',
     ];
 
     public function business()

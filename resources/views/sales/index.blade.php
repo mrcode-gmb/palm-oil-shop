@@ -4,14 +4,18 @@
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ auth()->user()->isAdmin() ? 'All Sales' : 'My Sales' }}
             </h2>
-            <div>
+            <div class="flex items-center space-x-2">
+                <a href="{{ route('sales.create') }}"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors duration-200">
+                    Record New Sale
+                </a>
                 @if (!$sales->isEmpty() && auth()->user()->isAdmin())
                     <button type="button" id="printSelected"
-                        class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors duration-200 ml-2">
+                        class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors duration-200">
                         Print Selected
                     </button>
                 @endif
-                </div>
+            </div>
         </div>
     </x-slot>
 
@@ -296,10 +300,8 @@
                                 <td colspan="{{ auth()->user()->isAdmin() ? '9' : '8' }}"
                                     class="px-6 py-4 text-center text-sm text-gray-500">
                                     No sales found.
-                                    @if (auth()->user()->isSalesperson())
-                                        <a href="{{ route('sales.create') }}"
-                                            class="text-blue-600 hover:text-blue-500 ml-1">Record your first sale</a>
-                                    @endif
+                                    <a href="{{ route('sales.create') }}"
+                                        class="text-blue-600 hover:text-blue-500 ml-1">Record a sale</a>
                                 </td>
                             </tr>
                         @endforelse

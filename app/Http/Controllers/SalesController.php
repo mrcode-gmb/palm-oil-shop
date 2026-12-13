@@ -272,7 +272,11 @@ class SalesController extends Controller
         $user = auth()->user();
         
         $business = $this->getBusiness();
-        $creditors = $business->creditors()->where("user_id", auth()->user()->id)->get();
+        $creditorsQuery = $business->creditors()->orderBy('name');
+        if ($user->isSalesperson()) {
+            $creditorsQuery->where('user_id', $user->id);
+        }
+        $creditors = $creditorsQuery->get();
         // Product assignments disabled: both admin and salesperson sell directly from purchases.
         $products = $this->scopeToCurrentBusiness(Purchase::class)
             ->with('product')

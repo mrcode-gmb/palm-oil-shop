@@ -26,17 +26,17 @@ class InventoryController extends Controller
         if ($request->filled('stock_filter')) {
             switch ($request->input('stock_filter')) {
                 case 'low':
+                case 'low_stock':
                     $query->where('quantity', '<', 10)->where('quantity', '>', 0);
                     break;
                 case 'out':
-                    $query->where('quantity', '=', 0);
+                case 'out_of_stock':
+                    $query->where('quantity', '<=', 0);
                     break;
                 case 'available':
                     $query->where('quantity', '>', 0);
                     break;
             }
-        } else {
-            $query->where('quantity', '>', 0);
         }
 
         if ($request->filled('unit_type')) {

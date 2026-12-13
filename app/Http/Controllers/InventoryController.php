@@ -18,7 +18,8 @@ class InventoryController extends Controller
     public function index(Request $request)
     {
         // Product assignments disabled: both admin and salesperson view inventory from Purchases.
-        $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product')->where('quantity', '>', 0);
+        // Include quantity == 0 batches so Out of Stock items display and can be restocked.
+        $query = $this->scopeToCurrentBusiness(Purchase::class)->with('product');
 
         if ($request->filled('unit_type')) {
             $query->whereHas('product', function ($q) use ($request) {
@@ -29,10 +30,10 @@ class InventoryController extends Controller
         if ($request->filled('stock_filter')) {
             switch ($request->stock_filter) {
                 case 'low':
-                    $query->where('quantity', '<', 10);
+                    $query->where('quantity', '>', 0)->where('quantity', '<', 10);
                     break;
                 case 'out':
-                    $query->where('quantity', '=', 0);
+                    $query->where('quantity', '<=', 0);
                     break;
                 case 'available':
                     $query->where('quantity', '>', 0);

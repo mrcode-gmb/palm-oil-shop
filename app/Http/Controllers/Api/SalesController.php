@@ -84,10 +84,11 @@ class SalesController extends Controller
         $user = auth()->user();
         $businessId = $this->getBusinessId();
 
-        $creditors = Creditor::where('business_id', $businessId)
-            ->where('user_id', $user->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'phone', 'balance']);
+        $creditorsQuery = Creditor::where('business_id', $businessId)->orderBy('name');
+        if ($user->isSalesperson()) {
+            $creditorsQuery->where('user_id', $user->id);
+        }
+        $creditors = $creditorsQuery->get(['id', 'name', 'phone', 'balance']);
 
         // Assignments disabled: both admin and salesperson sell directly from Purchases table.
         $batches = $this->scopeToCurrentBusiness(Purchase::class)

@@ -58,7 +58,6 @@ class PurchaseController extends Controller
 
         $batches = $this->scopeToCurrentBusiness(Purchase::class)
             ->with('product')
-            ->where('quantity', '>', 0)
             ->orderByDesc('id')
             ->get()
             ->map(fn ($p) => [
@@ -214,17 +213,20 @@ class PurchaseController extends Controller
             'supplier_name' => ['required', 'string', 'max:255'],
             'supplier_phone' => ['nullable', 'string', 'max:20'],
             'quantity' => ['required', 'numeric', 'min:0.01'],
-            'buying_price_per_unit' => ['required', 'numeric', 'min:0'],
+            'buying_price_per_unit' => ['nullable', 'numeric', 'min:0'],
             'selling_profit_per_unit' => ['nullable', 'numeric', 'min:0'],
             'purchase_date' => ['required', 'date'],
             'notes' => ['nullable', 'string'],
         ]);
 
-        $totalCost = (float) $validated['quantity'] * (float) $validated['buying_price_per_unit'];
         $businessId = $this->getBusinessId();
 
-        $history = DB::transaction(function () use ($purchase, $validated, $totalCost, $businessId) {
+        $history = DB::transaction(function () use ($purchase, $validated, $businessId) {
             $lockedPurchase = Purchase::whereKey($purchase->id)->lockForUpdate()->firstOrFail();
+
+            // Always keep existing batch purchase price during restock (cannot edit cost price).
+            $unitPrice = (float) $lockedPurchase->purchase_price;
+            $totalCost = (float) $validated['quantity'] * $unitPrice;
 
             $data = $this->addBusinessId([
                 'product_id' => $lockedPurchase->product_id,
@@ -232,7 +234,7 @@ class PurchaseController extends Controller
                 'supplier_name' => $validated['supplier_name'],
                 'supplier_phone' => $validated['supplier_phone'] ?? null,
                 'quantity' => $validated['quantity'],
-                'purchase_price' => $validated['buying_price_per_unit'],
+                'purchase_price' => $unitPrice,
                 'total_cost' => $totalCost,
                 'selling_price' => 0,
                 'seller_profit' => $validated['selling_profit_per_unit'] ?? null,

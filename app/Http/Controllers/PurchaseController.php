@@ -84,9 +84,10 @@ class PurchaseController extends Controller
 
     public function restock($purchase)
     {
-
-        $purchase = $this->scopeToCurrentBusiness(Purchase::class)->with('product')->where("quantity", ">", 0)->where("id", $purchase)->first();
-
+        // Allow restocking existing batches even when remaining quantity is 0.
+        $purchase = $this->scopeToCurrentBusiness(Purchase::class)
+            ->with('product')
+            ->findOrFail($purchase);
 
         return view('purchases.restock', compact('purchase'));
     }
@@ -171,17 +172,21 @@ class PurchaseController extends Controller
             'supplier_name' => 'required|string|max:255',
             'supplier_phone' => 'nullable|string|max:20',
             'quantity' => 'required|numeric|min:0.01',
-            'buying_price_per_unit' => 'required|numeric|min:0',
+            'buying_price_per_unit' => 'nullable|numeric|min:0',
             'selling_profit_per_unit' => 'nullable|numeric|min:0',
             'purchase_date' => 'required|date',
             'notes' => 'nullable|string',
         ]);
-        $totalCost = $request->quantity * $request->buying_price_per_unit;
 
-        DB::transaction(function () use ($request, $totalCost) {
-            $purchase = Purchase::where('id', $request->purchase_id)
+        DB::transaction(function () use ($request) {
+            $purchase = $this->scopeToCurrentBusiness(Purchase::class)
+                ->whereKey($request->purchase_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // Always use the existing batch purchase price during restock (cannot edit cost price).
+            $unitPrice = (float) $purchase->purchase_price;
+            $totalCost = (float) $request->quantity * $unitPrice;
 
             $data = $this->addBusinessId([
                 'product_id' => $purchase->product_id,
@@ -189,7 +194,7 @@ class PurchaseController extends Controller
                 'supplier_name' => $request->supplier_name,
                 'supplier_phone' => $request->supplier_phone,
                 'quantity' => $request->quantity,
-                'purchase_price' => $request->buying_price_per_unit,
+                'purchase_price' => $unitPrice,
                 'total_cost' => $totalCost,
                 'selling_price' => 0,
                 'seller_profit' => $request->selling_profit_per_unit,

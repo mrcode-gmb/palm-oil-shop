@@ -70,7 +70,36 @@ class CreditorController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string'],
+            'client_request_key' => ['nullable', 'string', 'max:64'],
         ]);
+
+        $businessId = $this->getBusinessId();
+        $clientRequestKey = isset($validated['client_request_key'])
+            ? trim((string) $validated['client_request_key'])
+            : null;
+        if ($clientRequestKey === '') {
+            $clientRequestKey = null;
+        }
+
+        if ($clientRequestKey !== null) {
+            $existing = Creditor::where('business_id', $businessId)
+                ->where('client_request_key', $clientRequestKey)
+                ->first();
+            if ($existing) {
+                return response()->json([
+                    'message' => 'Customer already synced.',
+                    'already_synced' => true,
+                    'creditor' => [
+                        'id' => $existing->id,
+                        'name' => $existing->name,
+                        'email' => $existing->email,
+                        'phone' => $existing->phone,
+                        'address' => $existing->address,
+                        'balance' => (float) $existing->balance,
+                    ],
+                ], 200);
+            }
+        }
 
         $creditor = Creditor::create($this->addBusinessId([
             'user_id' => auth()->id(),
@@ -79,10 +108,12 @@ class CreditorController extends Controller
             'phone' => $validated['phone'] ?? null,
             'address' => $validated['address'] ?? null,
             'balance' => 0,
+            'client_request_key' => $clientRequestKey,
         ]));
 
         return response()->json([
             'message' => 'Creditor created successfully.',
+            'already_synced' => false,
             'creditor' => [
                 'id' => $creditor->id,
                 'name' => $creditor->name,
@@ -149,18 +180,38 @@ class CreditorController extends Controller
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'description' => ['nullable', 'string', 'max:255'],
+            'client_request_key' => ['nullable', 'string', 'max:64'],
         ]);
 
-        if ((float) $creditor->balance < (float) $validated['amount']) {
-            throw ValidationException::withMessages([
-                'amount' => 'Payment amount cannot exceed current balance (' . $creditor->balance . ').',
-            ]);
+        $clientRequestKey = isset($validated['client_request_key'])
+            ? trim((string) $validated['client_request_key'])
+            : null;
+        if ($clientRequestKey === '') {
+            $clientRequestKey = null;
         }
 
         $businessId = $this->getBusinessId();
+        $alreadySynced = false;
 
-        DB::transaction(function () use ($creditor, $validated, $businessId) {
+        DB::transaction(function () use ($creditor, $validated, $businessId, $clientRequestKey, &$alreadySynced) {
             $lockedCreditor = Creditor::whereKey($creditor->id)->lockForUpdate()->firstOrFail();
+
+            if ($clientRequestKey !== null) {
+                $existingTx = $lockedCreditor->transactions()
+                    ->where('client_request_key', $clientRequestKey)
+                    ->first();
+                if ($existingTx) {
+                    $alreadySynced = true;
+                    return;
+                }
+            }
+
+            if ((float) $lockedCreditor->balance < (float) $validated['amount']) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Payment amount cannot exceed current balance (' . $lockedCreditor->balance . ').',
+                ]);
+            }
+
             $lockedCreditor->balance -= (float) $validated['amount'];
             $lockedCreditor->save();
 
@@ -185,13 +236,15 @@ class CreditorController extends Controller
                 'amount' => $validated['amount'],
                 'description' => $validated['description'] ?: 'Payment received',
                 'running_balance' => $lockedCreditor->balance,
+                'client_request_key' => $clientRequestKey,
             ]);
         });
 
         $creditor->refresh();
 
         return response()->json([
-            'message' => 'Payment recorded successfully.',
+            'message' => $alreadySynced ? 'Payment already synced.' : 'Payment recorded successfully.',
+            'already_synced' => $alreadySynced,
             'balance' => (float) $creditor->balance,
         ]);
     }

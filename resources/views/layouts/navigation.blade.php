@@ -69,6 +69,9 @@
                         <x-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.index')">
                             {{ __('Sales') }}
                         </x-nav-link>
+                        <x-nav-link :href="route('sales.create')" :active="request()->routeIs('sales.create')">
+                            {{ __('Record Sale') }}
+                        </x-nav-link>
                         <x-nav-link :href="route('admin.sales.report')" :active="request()->routeIs('admin.sales.report')">
                             {{ __('Sales Report') }}
                         </x-nav-link>
@@ -181,6 +184,9 @@
 
                 <x-responsive-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.index')">
                     {{ __('Sales') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('sales.create')" :active="request()->routeIs('sales.create')">
+                    {{ __('Record Sale') }}
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('admin.sales.report')" :active="request()->routeIs('admin.sales.report')">
                     {{ __('Sales Report') }}

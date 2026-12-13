@@ -233,7 +233,7 @@
                                             class="text-green-600 hover:text-green-500">
                                             Restock
                                         </a>
-                                        @if ($product->quantity > 0 && auth()->user()->isSalesperson())
+                                        @if ($product->quantity > 0)
                                             <a href="{{ route('sales.create') }}?product={{ $product->id }}"
                                                 class="text-blue-600 hover:text-blue-500">
                                                 Sell

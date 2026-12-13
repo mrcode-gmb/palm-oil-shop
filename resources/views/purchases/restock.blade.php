@@ -69,8 +69,9 @@
                         <div>
                             <label for="buying_price_per_unit" class="block text-sm font-medium text-gray-700">Purchase Price (₦)</label>
                             <input type="number" id="buying_price_per_unit" name="buying_price_per_unit" step="0.01"
-                                min="0.01" value="{{ $purchase->purchase_price }}" readonly required
-                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                                min="0" value="{{ $purchase->purchase_price }}" readonly required
+                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-gray-100 text-gray-600 cursor-not-allowed focus:outline-none">
+                            <p class="mt-1 text-xs text-gray-500">Fixed batch cost price (create a New Purchase if price changed).</p>
                             @error('buying_price_per_unit')
                                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                             @enderror
