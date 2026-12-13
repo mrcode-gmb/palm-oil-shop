@@ -101,29 +101,38 @@
                     </div>
 
                     <!-- Customer Information -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label for="customer_name" class="block text-sm font-medium text-gray-700">Customer Name (Optional)</label>
-                            <input type="text" 
-                                   id="customer_name" 
-                                   name="customer_name" 
-                                   value="{{ old('customer_name') }}" 
-                                   class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                            @error('customer_name')
-                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                            @enderror
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-semibold text-gray-800">Customer Details</h3>
+                            <button type="button"
+                                    class="open-new-customer-modal inline-flex items-center text-sm font-medium text-blue-600 hover:text-blue-700">
+                                + Add New Customer
+                            </button>
                         </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <label for="customer_name" class="block text-sm font-medium text-gray-700">Customer Name (Optional)</label>
+                                <input type="text" 
+                                       id="customer_name" 
+                                       name="customer_name" 
+                                       value="{{ old('customer_name') }}" 
+                                       class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                                @error('customer_name')
+                                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
 
-                        <div>
-                            <label for="customer_phone" class="block text-sm font-medium text-gray-700">Customer Phone (Optional)</label>
-                            <input type="tel" 
-                                   id="customer_phone" 
-                                   name="customer_phone" 
-                                   value="{{ old('customer_phone') }}" 
-                                   class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                            @error('customer_phone')
-                                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                            @enderror
+                            <div>
+                                <label for="customer_phone" class="block text-sm font-medium text-gray-700">Customer Phone (Optional)</label>
+                                <input type="tel" 
+                                       id="customer_phone" 
+                                       name="customer_phone" 
+                                       value="{{ old('customer_phone') }}" 
+                                       class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                                @error('customer_phone')
+                                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
                         </div>
                     </div>
 
@@ -145,11 +154,17 @@
 
                     <!-- Creditor Selection (for Credit sales) -->
                     <div id="creditor-section" class="hidden">
-                        <label for="creditor_id" class="block text-sm font-medium text-gray-700">Select Creditor</label>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="creditor_id" class="block text-sm font-medium text-gray-700">Select Creditor</label>
+                            <button type="button"
+                                    class="open-new-customer-modal inline-flex items-center text-xs font-semibold text-blue-600 hover:text-blue-700">
+                                + New Customer / Creditor
+                            </button>
+                        </div>
                         <select id="creditor_id" name="creditor_id" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
                             <option value="">Select a creditor</option>
                             @foreach($creditors as $creditor)
-                                <option value="{{ $creditor->id }}">{{ $creditor->name }}</option>
+                                <option value="{{ $creditor->id }}" data-name="{{ $creditor->name }}" data-phone="{{ $creditor->phone ?? '' }}" {{ old('creditor_id') == $creditor->id ? 'selected' : '' }}>{{ $creditor->name }}</option>
                             @endforeach
                         </select>
                         @error('creditor_id')
@@ -188,6 +203,39 @@
                     </div>
                 </form>
             </div>
+        </div>
+    </div>
+
+    <!-- Create Customer / Creditor Modal (in-page, no navigation required) -->
+    <div id="new-customer-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900 bg-opacity-50 p-4">
+        <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+            <div class="flex items-center justify-between border-b pb-3">
+                <h3 class="text-lg font-semibold text-gray-900">Create New Customer</h3>
+                <button type="button" id="close-new-customer-modal" class="text-gray-400 hover:text-gray-600">&times;</button>
+            </div>
+            <form id="new-customer-form" class="mt-4 space-y-4">
+                <div id="new-customer-error" class="hidden rounded-md bg-red-50 p-3 text-sm text-red-700"></div>
+                <div>
+                    <label for="modal_customer_name" class="block text-sm font-medium text-gray-700">Full Name *</label>
+                    <input type="text" id="modal_customer_name" required class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="modal_customer_phone" class="block text-sm font-medium text-gray-700">Phone (Optional)</label>
+                    <input type="tel" id="modal_customer_phone" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="modal_customer_email" class="block text-sm font-medium text-gray-700">Email (Optional)</label>
+                    <input type="email" id="modal_customer_email" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="modal_customer_address" class="block text-sm font-medium text-gray-700">Address (Optional)</label>
+                    <textarea id="modal_customer_address" rows="2" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-blue-500"></textarea>
+                </div>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" id="cancel-new-customer-modal" class="rounded-md bg-gray-200 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-300">Cancel</button>
+                    <button type="submit" id="save-new-customer-btn" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Save Customer</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -350,6 +398,111 @@
 
         paymentTypeSelect.addEventListener('change', toggleCreditorSection);
         toggleCreditorSection(); // Initial check
+
+        // Autofill customer name/phone when selecting existing creditor
+        const creditorSelect = document.getElementById('creditor_id');
+        const mainNameInput = document.getElementById('customer_name');
+        const mainPhoneInput = document.getElementById('customer_phone');
+
+        creditorSelect.addEventListener('change', () => {
+            const opt = creditorSelect.options[creditorSelect.selectedIndex];
+            if (!opt || !opt.value) return;
+            if (opt.dataset.name && !mainNameInput.value.trim()) {
+                mainNameInput.value = opt.dataset.name;
+            }
+            if (opt.dataset.phone && !mainPhoneInput.value.trim()) {
+                mainPhoneInput.value = opt.dataset.phone;
+            }
+        });
+
+        // In-page Create New Customer Modal
+        const modal = document.getElementById('new-customer-modal');
+        const modalForm = document.getElementById('new-customer-form');
+        const modalError = document.getElementById('new-customer-error');
+        const modalName = document.getElementById('modal_customer_name');
+        const modalPhone = document.getElementById('modal_customer_phone');
+        const modalEmail = document.getElementById('modal_customer_email');
+        const modalAddress = document.getElementById('modal_customer_address');
+        const saveCustomerBtn = document.getElementById('save-new-customer-btn');
+
+        function openCustomerModal() {
+            modalError.classList.add('hidden');
+            modalError.textContent = '';
+            if (!modalName.value.trim() && mainNameInput.value.trim()) {
+                modalName.value = mainNameInput.value.trim();
+            }
+            if (!modalPhone.value.trim() && mainPhoneInput.value.trim()) {
+                modalPhone.value = mainPhoneInput.value.trim();
+            }
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            modalName.focus();
+        }
+
+        function closeCustomerModal() {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.querySelectorAll('.open-new-customer-modal').forEach(btn => {
+            btn.addEventListener('click', openCustomerModal);
+        });
+        document.getElementById('close-new-customer-modal').addEventListener('click', closeCustomerModal);
+        document.getElementById('cancel-new-customer-modal').addEventListener('click', closeCustomerModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeCustomerModal();
+        });
+
+        modalForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            modalError.classList.add('hidden');
+            modalError.textContent = '';
+            saveCustomerBtn.disabled = true;
+            saveCustomerBtn.textContent = 'Saving...';
+
+            try {
+                const res = await fetch('{{ route('admin.creditors.store') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    },
+                    body: JSON.stringify({
+                        name: modalName.value.trim(),
+                        phone: modalPhone.value.trim() || null,
+                        email: modalEmail.value.trim() || null,
+                        address: modalAddress.value.trim() || null,
+                    }),
+                });
+                const payload = await res.json();
+                if (!res.ok) {
+                    const firstFieldError = payload.errors ? Object.values(payload.errors).flat()[0] : null;
+                    throw new Error(firstFieldError || payload.message || 'Unable to create customer.');
+                }
+
+                const c = payload.creditor;
+                const option = document.createElement('option');
+                option.value = String(c.id);
+                option.textContent = c.name;
+                option.dataset.name = c.name || '';
+                option.dataset.phone = c.phone || '';
+                creditorSelect.appendChild(option);
+                creditorSelect.value = String(c.id);
+
+                if (c.name) mainNameInput.value = c.name;
+                if (c.phone) mainPhoneInput.value = c.phone;
+
+                modalForm.reset();
+                closeCustomerModal();
+            } catch (err) {
+                modalError.textContent = err.message || 'Unable to create customer.';
+                modalError.classList.remove('hidden');
+            } finally {
+                saveCustomerBtn.disabled = false;
+                saveCustomerBtn.textContent = 'Save Customer';
+            }
+        });
     });
     </script>
 </x-shop-layout>

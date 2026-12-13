@@ -50,7 +50,7 @@ class CreditorController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:20',
@@ -59,9 +59,28 @@ class CreditorController extends Controller
 
         $businessId = $this->getBusinessId();
         $business = \App\Models\Business::findOrFail($businessId);
-        $data = $request->all();
-        $data['user_id'] = auth()->id();
-        $business->creditors()->create($data);
+        $creditor = $business->creditors()->create([
+            'name' => $validated['name'],
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'user_id' => auth()->id(),
+            'balance' => 0,
+        ]);
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'message' => 'Customer created successfully.',
+                'creditor' => [
+                    'id' => $creditor->id,
+                    'name' => $creditor->name,
+                    'email' => $creditor->email,
+                    'phone' => $creditor->phone,
+                    'address' => $creditor->address,
+                    'balance' => (float) $creditor->balance,
+                ],
+            ], 201);
+        }
 
         return redirect()->route('admin.creditors.index')->with('success', 'Creditor created successfully.');
     }
